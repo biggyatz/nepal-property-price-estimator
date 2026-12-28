@@ -1,9 +1,10 @@
-"""Refresh the two rental finder pages (spaces to rent, and offices), on request only.
+"""Refresh the rental finder page (and, optionally, an office page), on request only.
 
-    python rentals/refresh.py --work DIR --spaces-center LAT,LON --offices-center LAT,LON
+    python rentals/refresh.py --work DIR --spaces-center LAT,LON [--offices-center LAT,LON]
                               [--since YYYY-MM-DD] [--skip npb hamrobazaar ...]
 
-DIR must hold the pages' current data, spaces.json and offices.json; both are updated in place.
+DIR must hold the page's current data, spaces.json, which is updated in place. With
+--offices-center it must also hold offices.json, the data of an office rentals page.
 Only listings posted since the last collection (less a week) are fetched; known listings are
 kept, and a listing seen again replaces its older copy. Property facts and the listing's link
 are kept; names, phone numbers, e-mails and descriptions never are.
@@ -176,7 +177,7 @@ def hb_cat(u):
     return "Shop Space" if "shutter" in s else "Office Space" if "office" in s else "Land" if s.endswith("-land") else ""
 
 # ------------------------------------------------------------------ which page a listing belongs on
-SALE = re.compile(r"\bsale\b|\bsell\b|bikri|बिक्री|बिक्रि|chahiye|wanted|required|self[- ]catering", re.I)
+SALE = re.compile(r"\bsale\b|\bsell\b|bikri|बिक्री|बिक्रि|chahiye|chaiyo|wanted|needed|required|looking for|^\s*need\b|self[- ]catering", re.I)
 HOME = re.compile(r"\bbhk\b|\bflat\b|apartment|single room|rooms? for rent|\d\s*(?:bed|rooms?\b)|room\W+(?:and\W+)?\d?\s*kitchen|hostel|student|family|कोठा|bhadama", re.I)
 KITCHEN = re.compile(r"kitchen|catering|restaurant|restro|resturant|restaurent|cafe|café|banquet|party ?palace|party ?venue|hotel|food ?court|\bbhoj\b|canteen|bakery", re.I)
 GODOWN = re.compile(r"godown|godam|go-down|warehouse|store ?house|storage|tahara|factory|industr|workshop|open space|\bhall\b|गोदाम", re.I)
@@ -233,11 +234,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True); ap.add_argument("--since")
     pt = lambda s: tuple(float(x) for x in s.split(","))
-    ap.add_argument("--spaces-center", type=pt, required=True); ap.add_argument("--offices-center", type=pt, required=True)
+    ap.add_argument("--spaces-center", type=pt, required=True); ap.add_argument("--offices-center", type=pt)
     ap.add_argument("--skip", nargs="*", default=[]); ap.add_argument("--npb-max", type=int, default=150)
     a = ap.parse_args(); WORK = a.work
     load = lambda n: json.load(open(os.path.join(WORK, n)))
-    old_s, old_o = load("spaces.json"), load("offices.json")
+    old_s = load("spaces.json")
+    old_o = load("offices.json") if a.offices_center else {"summary": {"today": str(TODAY)}, "offices": []}
     if isinstance(old_s, list): old_s = {"collected": "2026-11-27", "spaces": old_s}
     KNOWN = {r["url"] for r in old_s["spaces"]} | {r["url"] for r in old_o["offices"]}
     since = a.since or str(dt.date.fromisoformat(min(old_s["collected"], old_o["summary"]["today"])) - dt.timedelta(days=7))
@@ -259,6 +261,13 @@ if __name__ == "__main__":
     ts = [threading.Thread(target=work, args=x) for x in sources.items() if x[0] not in a.skip]
     [t.start() for t in ts]; [t.join() for t in ts]
     rows = list(found.values()); locate(rows, 80)
+    # Listings that missed a place lookup last time get another try; "wanted" ads are dropped.
+    for page, center in ((old_s["spaces"], a.spaces_center), (old_o["offices"], a.offices_center)):
+        page[:] = [r for r in page if not SALE.search(r["title"] or "")]
+        retry = [r for r in page if r["km"] is None and r.get("locality") and r.get("district")]
+        locate(retry, 30)
+        for r in retry:
+            p = r.pop("pt"); r["km"] = round(km(center, p), 1) if p else None
     def merge(old, new):
         d = {r["url"]: r for r in old}; before = len(d); d.update({r["url"]: r for r in new})
         return sorted(d.values(), key=lambda r: r.get("listed") or "", reverse=True), len(d) - before
@@ -271,12 +280,12 @@ if __name__ == "__main__":
         if k:
             size = r["floor"] or r["land"]
             spaces.append({**base(r, a.spaces_center), "kind": k, "place": r["place"], "sqft": round(size) if size else None, "rent": round(r["rent"]) if r["rent"] else None, "rent_note": r["rent_note"]})
-        if is_office(r["title"], r["category"]):
+        if a.offices_center and is_office(r["title"], r["category"]):
             f, rent = r["floor"], r["rent"]
             offices.append({**base(r, a.offices_center), "sqft": round(f) if f else None, "rent": round(rent) if rent and 3000 <= rent <= 3e6 and not r["rent_note"] else None,
                             "parking": r["parking"], "fits": 1200 <= f <= 4000 if f else None})
     s, ns = merge(old_s["spaces"], spaces); o, no = merge(old_o["offices"], offices)
     for r in o: r.pop("age", None)
     json.dump({"collected": str(TODAY), "spaces": s}, open(os.path.join(WORK, "spaces.json"), "w"), ensure_ascii=False)
-    json.dump({"summary": summarise(o, a.offices_center), "offices": o}, open(os.path.join(WORK, "offices.json"), "w"), ensure_ascii=False)
+    if a.offices_center: json.dump({"summary": summarise(o, a.offices_center), "offices": o}, open(os.path.join(WORK, "offices.json"), "w"), ensure_ascii=False)
     print(json.dumps({"since": since, "sources": report, "spaces": {"total": len(s), "new": ns}, "offices": {"total": len(o), "new": no}}, indent=1))
