@@ -59,6 +59,7 @@ The regression is kept because it is as accurate as gradient boosting here, ever
 | `data/crawl_99aana.py`, `data/crawl_hamrobazar*.js` | Crawlers for 99aana and Hamrobazaar (robots.txt-compliant, rate-limited, no personal data) |
 | `data/raw/` | What each crawler has seen (one record per listing URL); also the crawlers' memory between runs |
 | `data/geocode.py`, `data/geo_places.json` | Coordinates for districts, towns and localities (OpenStreetMap Nominatim, cached) |
+| `data/rentals/` | Rental listings (shops, godowns, offices, land) for the rental finder pages; run by hand only |
 | `data/update.py` | One full refresh: crawl, clean, geocode, retrain, export |
 | `.github/workflows/refresh-data.yml` | Runs `update.py` when started by hand and republishes the site |
 | `docs/listing-sites.md` | Survey of Nepal's property listing sites and which ones are read |
