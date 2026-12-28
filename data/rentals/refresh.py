@@ -9,7 +9,7 @@ Only listings posted since the last collection (less a week) are fetched; known 
 kept, and a listing seen again replaces its older copy. Property facts and the listing's link
 are kept; names, phone numbers, e-mails and descriptions never are.
 """
-import argparse, datetime as dt, json, os, re, statistics as st, subprocess, sys, threading, time
+import argparse, datetime as dt, html, json, os, re, statistics as st, subprocess, sys, threading, time, unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__)); DATA = os.path.dirname(HERE)
 sys.path.insert(0, DATA)
 import pandas as pd
@@ -145,6 +145,74 @@ def sitemap_site(name, index, parse, delay, limit):
                            listed=r.get("published") or urls[u], parking="yes" if re.search(r"parking", own, re.I) else None, lat=r.get("lat"), lon=r.get("lon"))
     return run
 
+NS_API = "https://nepalspace.com/wp-json/wp/v2/"
+NS_KINDS = [("Land", "Land"), ("Shutter", "Shop Space"), ("Warehouse", "Godown"), ("Office", "Office Space"), ("Commercial", "Commercial")]   # first match wins
+NS_LABELS = {"Property Id:", "Price:", "Property Size:", "Property Lot Size:", "Rooms:", "Bedrooms:", "Bathrooms:", "Facing direction:", "Property Condition:",
+             "Road Size:", "Road Type:", "Furnishing:", "Property Features", "Other Features", "Map", "What's Nearby", "Page Views Statistics",
+             "Address:", "City:", "Area:", "State/County:", "Zip:", "Country:", "Open In Google Maps", "Property Details"}
+NS_RENT = re.compile(r"\brent(?:al)?(?:\s+price)?\W*(?:(?:NPR|Rs)\W*)?([\d,]+(?:\.\d+)?)\s*(lakh)?(?:\W*(?:per)?\W*(sq))?", re.I)
+NS_ANY = re.compile(r"(?:NPR|Rs)\W*[\d,]+(?:\.\d+)?(?:\s*lakhs?)?\W*(?:/|per)\s*month", re.I)
+def parse_nepalspace(page):
+    """Facts from one property page; None when the page turns out to describe something for sale.
+    The page's map coordinates are the agency's own office, so they are not read."""
+    L = c.lines_of(page)
+    o = L.index("Overview"); a = L.index("Property Address", o); d = L.index("Property Id:", a)
+    def field(name, lo, hi=None):                        # the address block is a..d: the page footer has the agency's own address
+        if name not in L[lo:hi]: return []
+        i = L.index(name, lo) + 1; j = i
+        while j < min(len(L), i + 6) and L[j] not in NS_LABELS: j += 1
+        return [x for x in L[i:j] if x != ","]
+    own = " ".join(L[o:a])                               # the description: numbers are read from it, the text is not kept
+    price = " ".join(field("Price:", d))
+    if re.search(r"a+n+a+|ropani|dhur|kat+ha", price, re.I) or (re.search(r"\bfor sale\b", own, re.I) and not re.search(r"\b(?:rent|lease|let)\b", own, re.I)):
+        return None
+    m, rent, per_sqft = re.search(r"NPR\s*([\d.,]+)", price), None, False
+    if m:                                                # written "NPR 250.000" for 2,50,000
+        rent, per_sqft = num(re.sub(r"[.,]", "", m.group(1))), bool(re.search(r"sq", price, re.I))
+    else:                                                # several units with their own rents: no single rent to give
+        said = {(num(x[0]) * (1e5 if x[1] else 1), bool(x[2])) for x in NS_RENT.findall(own) if num(x[0])}
+        if len(said) == 1 and len(set(NS_ANY.findall(own))) <= 1: rent, per_sqft = said.pop()
+    size, sizes = num(" ".join(field("Property Size:", d))), {num(x) for x in SQFT.findall(own)}
+    lot = re.search(r"land area\W*([\d.]+\s*(?:ropani|a+n+a+|dhur|kat+ha|bigha))", own, re.I)
+    return {"address": " ".join(field("Address:", a, d)[:1]), "city": " ".join(field("City:", a, d)[:1]).replace(" Metropolitan City", ""), "area": " ".join(field("Area:", a, d)[:1]),
+            "rent": rent, "per_sqft": per_sqft, "floor": size if size and size >= 50 else sizes.pop() if len(sizes) == 1 else None,
+            "land": lot and lot.group(1), "parking": bool(re.search(r"parking", own, re.I))}
+
+def nepalspace(since):
+    def names(t):
+        d = json.loads(c.fetch(f"{NS_API}{t}?per_page=100&_fields=id,name")[1]); time.sleep(1.5)
+        return {x["id"]: html.unescape(x["name"]) for x in d}
+    kinds, purposes, statuses = names("property_category"), names("property_action_category"), names("property_status")
+    for page in range(1, 40):
+        items = json.loads(c.fetch(f"{NS_API}estate_property?per_page=50&page={page}&orderby=date&order=desc"
+                                   "&_fields=date,link,title,property_category,property_action_category,property_status")[1])
+        time.sleep(1.5)
+        for x in items:
+            named = lambda k, t: " / ".join(t.get(i, "") for i in x.get(k) or [])
+            cat = next((v for w, v in NS_KINDS if w in named("property_category", kinds)), None)
+            if x["date"][:10] < since or x["link"] in KNOWN or not cat or "Rent" not in named("property_action_category", purposes) \
+                    or re.search(r"rent out|sold|not available", named("property_status", statuses), re.I):
+                continue
+            title = unicodedata.normalize("NFKC", html.unescape(x["title"]["rendered"]))
+            try:
+                r = parse_nepalspace(c.fetch(x["link"])[1])
+            except c.Challenged:
+                raise
+            except Exception as e:
+                log("Nepal Space", x["link"], e); continue
+            finally:
+                time.sleep(1.5)
+            if not r:
+                continue
+            addr = ", ".join(v for v in (r["area"] or r["address"], r["city"] if r["area"] else None) if v)
+            loc, dist = place(addr, title)
+            floor = floor_area(title) or r["floor"]
+            yield dict(source="Nepal Space", url=x["link"], title=title, category=cat, place=addr, locality=loc, district=dist, floor=floor, land=area_sqft(r["land"]),
+                       rent=r["rent"] * floor if r["per_sqft"] and r["rent"] and floor else r["rent"], rent_note="per sq ft" if r["per_sqft"] and not floor else "",
+                       listed=x["date"][:10], parking="yes" if r["parking"] else None)
+        if len(items) < 50 or items[-1]["date"][:10] < since:
+            break
+
 HB_QUERIES = ["shutter for rent", "godown for rent", "warehouse for rent", "kitchen for rent", "restaurant for rent", "restaurant on rent kathmandu", "hall for rent",
               "office for rent", "office space", "office space for rent", "commercial space for rent", "commercial building rent", "land for rent", "land on lease",
               "koteshwor rent", "baneshwor rent", "tinkune rent", "balkumari rent"]
@@ -244,7 +312,7 @@ if __name__ == "__main__":
     KNOWN = {r["url"] for r in old_s["spaces"]} | {r["url"] for r in old_o["offices"]}
     since = a.since or str(dt.date.fromisoformat(min(old_s["collected"], old_o["summary"]["today"])) - dt.timedelta(days=7))
     log("listings since", since)
-    sources = {"nepalhomes": nepalhomes, "jaggaghar": jaggaghar, "hamrobazaar": hamrobazaar,
+    sources = {"nepalhomes": nepalhomes, "jaggaghar": jaggaghar, "nepalspace": nepalspace, "hamrobazaar": hamrobazaar,
                "basobaas": sitemap_site("Basobaas", "https://basobaas.com/sitemap.xml", c.parse_basobaas, 1.5, 300),
                "npb": sitemap_site("Nepal Property Bazaar", "https://nepalpropertybazaar.com/sitemap.xml", c.parse_npb, 6.0, a.npb_max)}
     found, report = {}, {}

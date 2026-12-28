@@ -25,7 +25,7 @@ Counts are the for-sale house/land listings in each site's sitemap, search or AP
 
 | Site | What we found | Why not now |
 | --- | --- | --- |
-| [99ropani.com](https://99ropani.com) | New portal with price estimates and land checks; sitemap lists 1 listing | Too few listings yet; `/api` is disallowed |
+| [99ropani.com](https://99ropani.com) | New portal with price estimates and land checks; ~250 property pages in its sitemap (December 2026) | Its terms forbid scraping or copying listings; `/api` is disallowed |
 | [gharbazar.com](https://www.gharbazar.com) | 678 property URLs; many redirect to the home page (expired); no district field, only "3 weeks ago" dates | Its footer prohibits copying or reproducing the site's information |
 | [propertynepal.com](https://propertynepal.com) | Now a "demo version" page recovered from the Wayback Machine; no listings | Site is defunct |
 | [propertyinnepal.com.np](https://www.propertyinnepal.com.np) | ~1,230 listings (an agency's own site) | JavaScript app whose data comes only from `/api/`, which its robots.txt disallows; the agency posts the same listings on Nepal Homes and Jagga Ghar, which are read |
@@ -33,6 +33,24 @@ Counts are the for-sale house/land listings in each site's sitemap, search or AP
 | [landnepal.com](https://www.landnepal.com) | WordPress blog/news posts | No structured listings |
 | [realestatenepal.com](https://www.realestatenepal.com) | Sitemap empty | Nothing to read |
 | nepalproperty.com, merojagga.com, gharjagga.com, hamrogharjagga.com, ghar.com.np, jagga.com.np | Unreachable (connection refused / DNS) in November 2026 | Offline or blocked |
+
+## Rental sources (Catering Space Finder)
+
+`data/rentals/refresh.py` reads commercial and land rentals from Nepal Homes, Jagga Ghar,
+Hamrobazaar, Basobaas, Nepal Property Bazaar and Nepal Space. On 28 December 2026 eight more sites were
+checked for rentals posted in the last 12 months. A site is added when it has at least about
+10 usable ones and neither its robots.txt nor its terms forbid it.
+
+| Site | Rentals found | Result |
+| --- | --- | --- |
+| [nepalspace.com](https://nepalspace.com) | 37 commercial spaces, offices, a shutter and a godown still available, in Kathmandu and Lalitpur (29 with a rent) | **Added** (`nepalspace`). WordPress post feed (`/wp-json/wp/v2/estate_property`) for dates, type and status, then the property page for rent, size and place. robots.txt disallows only `/wp-admin/`; the terms page has no rule on reuse. Listings marked "Rent Out", "Not Available" or "Sold Out" are skipped. The map pin on its pages is the agency's office, so it is not used |
+| [gharjagganepal.com](https://gharjagganepal.com) | 5 commercial or land rentals, plus a few whole houses | Not added: too few. Allowed by robots.txt, and its terms page is an unfilled template, so worth another look later |
+| [gharghaderi.com](https://www.gharghaderi.com) | Not counted | Not added: its terms of use forbid automated software without consent. **The sale crawler (`crawl_sites.py gharghaderi`) reads this site too and should be reviewed** |
+| [99ropani.com](https://99ropani.com) | Not counted (now ~250 property pages in its sitemap) | Not added: its terms forbid scraping or copying listings except through its published API |
+| [kothabhada.com](https://kothabhada.com) | Not counted | Not added: its terms forbid robotic use, scraping and crawling |
+| [realestateinnepal.com](https://realestateinnepal.com) | Not counted (about 210 rental, office or commercial links in its sitemap dated 2026) | Not added: its terms forbid copying any content without written consent. The most useful one to ask for permission |
+| [ebhada.com](https://www.ebhada.com) | Not counted (about 35 commercial or land links in its sitemap) | Not added: its terms forbid copying or using its content without permission |
+| [nepalniwas.com](https://nepalniwas.com) | Not counted | Not added: its terms forbid collecting or harvesting information without authorization |
 
 ## How the data is refreshed
 
