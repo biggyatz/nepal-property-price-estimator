@@ -1,19 +1,17 @@
-# Keeps the listings fresh: every 3 hours it reads each portal's sitemap or listing pages, fetches only
-# new or changed listings, rebuilds the dataset and model, and commits the result to
-# main. The "Publish web app" workflow then republishes the site (see its workflow_run
-# trigger: pushes made with GITHUB_TOKEN do not start other workflows on their own).
+# Refreshes the listings when someone asks for it: Actions > Refresh listings > Run workflow.
+# There is no schedule. It reads each portal's sitemap or listing pages, fetches only new or
+# changed listings, rebuilds the dataset and model, and commits the result to main. The
+# "Publish web app" workflow then republishes the site (see its workflow_run trigger:
+# pushes made with GITHUB_TOKEN do not start other workflows on their own).
 name: Refresh listings
 
 on:
-  schedule:
-    - cron: "23 */3 * * *"      # sitemap portals (Basobaas, Nepal Property Bazaar, Gharghaderi)
-    - cron: "47 1 * * *"        # once a day also Hamrobazaar (06:32 Nepal time)
   workflow_dispatch:
     inputs:
       hamrobazaar:
         description: "Also crawl Hamrobazaar (slower, uses a headless browser)"
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
@@ -37,14 +35,14 @@ jobs:
           cache-dependency-path: data/requirements.txt
       - run: pip install -r data/requirements.txt
       - name: Set up Playwright for Hamrobazaar
-        if: github.event.schedule == '47 1 * * *' || inputs.hamrobazaar
+        if: inputs.hamrobazaar
         run: |
           npm install --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
       - name: Crawl, clean, retrain, export
         working-directory: data
         env:
-          HB: ${{ (github.event.schedule == '47 1 * * *' || inputs.hamrobazaar) && '--hamrobazaar' || '' }}
+          HB: ${{ inputs.hamrobazaar && '--hamrobazaar' || '' }}
         run: python update.py --budget-min 15 $HB
       - name: Commit if anything changed
         run: |

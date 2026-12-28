@@ -106,7 +106,7 @@ function renderKPIs() {
     ["Typical error", `±${M.cv.median_abs_pct_err}%`, "median, on held-out listings"],
   ];
   el("kpis").innerHTML = kv.map(([l, v, n]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
-  el("sources").innerHTML = "Data: public listings from " + Object.entries(M.sources).map(([s, n]) => `<a href="https://${esc(s)}">${esc(s)}</a> (${n.toLocaleString("en-IN")})`).join(", ") + `. Refreshed automatically from each site's sitemap within its robots.txt rules; last update ${esc(M.collected || "October 2026")}. No personal data is stored.`;
+  el("sources").innerHTML = "Data: public listings from " + Object.entries(M.sources).map(([s, n]) => `<a href="https://${esc(s)}">${esc(s)}</a> (${n.toLocaleString("en-IN")})`).join(", ") + `. Collected within each site's robots.txt rules; last updated ${esc(M.collected || "October 2026")}. No personal data is stored. <a href="https://github.com/biggyatz/nepal-property-price-estimator/actions/workflows/refresh-data.yml" target="_blank" rel="noopener noreferrer">Refresh the data (owner only)</a>`;
 }
 
 function update() {

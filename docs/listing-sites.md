@@ -1,7 +1,7 @@
 # Property listing sites in Nepal
 
 A survey of the portals where houses and land are listed for sale in Nepal, done in
-November 2026 to decide which ones the estimator can keep reading automatically.
+November 2026 to decide which ones the estimator can keep reading.
 Nepal has no central listing system (no MLS), so asking prices are scattered across
 these portals, Facebook groups and agents' own pages.
 
@@ -18,7 +18,7 @@ Counts are the for-sale house/land listings in each site's sitemap, search or AP
 | [gharjagganepal.com](https://gharjagganepal.com) | ~180 | ~180 | Bharatpur/Chitwan, Nawalpur, Banepa and the Valley | Sitemap (`gd_place-sitemap.xml`) + property pages (`crawl_sites.py gharjagganepal`); pages carry a map pin and published date | Allows all | **Added (23 Nov 2026).** Land area and road width are read from the description (values only) |
 | [nepalhomes.com](https://www.nepalhomes.com) | ~6,500 for sale | daily | All Nepal, mostly the Valley; agencies post here | Its for-sale search pages, newest first, 8 per page (`crawl_sites.py nepalhomes`); the page data already holds district / municipality / area, land size, road, floors and price | No robots.txt | **Added (23 Nov 2026).** Seller names, phones and e-mails that the page data contains are dropped at crawl time |
 | [jaggaghar.com](https://www.jaggaghar.com) | ~11,300 | daily | All Nepal | The public listing API behind the site (`api.namaestate.com/properties/`), 50 per request, newest first (`crawl_sites.py jaggaghar`) | No robots.txt on the site or API | **Added (23 Nov 2026).** Agency phone/e-mail, descriptions and media are dropped |
-| [hamrobazaar.com](https://hamrobazaar.com) | 10+ new property ads a day | daily | All Nepal, free-text titles | Headless browser on search and detail pages (`crawl_hamrobazar*.js`) | Allows `/search/product`, `/detail/` | Added (Oct 2026). Search returns few results per query; daily run covers 29 towns |
+| [hamrobazaar.com](https://hamrobazaar.com) | 10+ new property ads a day | daily | All Nepal, free-text titles | Headless browser on search and detail pages (`crawl_hamrobazar*.js`) | Allows `/search/product`, `/detail/` | Added (Oct 2026). Search returns few results per query; a run covers 29 towns |
 | [99aana.com](https://99aana.com) | ~3,100 | none since Feb 2024 | Mostly the Valley | Sitemap + property pages (`crawl_99aana.py`) | Allows all | Kept as 2021–24 history; no new listings to fetch |
 
 ## Sites looked at and not added (yet)
@@ -34,25 +34,20 @@ Counts are the for-sale house/land listings in each site's sitemap, search or AP
 | [realestatenepal.com](https://www.realestatenepal.com) | Sitemap empty | Nothing to read |
 | nepalproperty.com, merojagga.com, gharjagga.com, hamrogharjagga.com, ghar.com.np, jagga.com.np | Unreachable (connection refused / DNS) in November 2026 | Offline or blocked |
 
-## How "fresh" the data stays
+## How the data is refreshed
 
-The `Refresh listings` GitHub Action (`.github/workflows/refresh-data.yml`) runs every
-3 hours. For each sitemap portal it compares the sitemap's `<lastmod>` dates with what
-it fetched before (`data/raw/*.jsonl`) and downloads only new or changed listings,
-newest first, so a typical run fetches a few dozen pages. Hamrobazaar is crawled once a
-day. When anything changed the action retrains the model, commits the new data to
-`main`, and the site is republished. A listing posted on a portal therefore appears in
-the app within about 3 hours (24 hours for Hamrobazaar).
-
-True "instant" updates would need the portals to push new listings to us (a feed or
-webhook); none of them offers one, so polling their sitemaps is the fastest polite option.
+By hand. The `Refresh listings` GitHub Action (`.github/workflows/refresh-data.yml`) runs
+only when someone starts it. For each portal it compares what is listed now with what it
+fetched before (`data/raw/*.jsonl`) and downloads only new or changed listings, newest
+first. Each source has a time limit, so a long backlog is finished over several runs. The
+action then retrains the model, commits to `main`, and the site is republished.
 
 ## Rules the crawlers follow
 
 * Only pages that robots.txt allows; one request per second or slower per site, and
   slower still where a site asks (Nepal Property Bazaar).
 * A site's anti-bot "please wait" page is never solved or bypassed: the crawler backs
-  off and tries again on the next scheduled run.
+  off and tries again on the next run.
 * Only property attributes are stored. Seller names, phone numbers (also scrubbed from
   titles), e-mails and descriptions are never kept.
 * Asking prices, not sale prices: they usually exceed what properties sell for.

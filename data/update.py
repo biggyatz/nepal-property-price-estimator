@@ -1,4 +1,4 @@
-"""One refresh of the whole pipeline; what the scheduled GitHub Action runs.
+"""One refresh of the whole pipeline; what the "Refresh listings" GitHub Action runs.
 
     python update.py [--sites basobaas npb gharghaderi] [--hamrobazaar] [--budget-min 25]
 

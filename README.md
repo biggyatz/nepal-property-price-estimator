@@ -21,7 +21,7 @@ The app is a static page on GitHub Pages: the model runs in the browser, with no
 | [gharjagganepal.com](https://gharjagganepal.com) | 139 | 2026 | Property pages from its sitemap; most carry a map pin |
 | [nepalpropertybazaar.com](https://nepalpropertybazaar.com) | 8 | 2026 | Property pages from its sitemap, slowly (the site rate-limits); more each run |
 
-* Collected from October 2026 and refreshed every 3 hours since (see below), at one request per second or slower. Sold or withdrawn listings are kept as historical asking prices.
+* Collected from October 2026 and refreshed on request since (see below), at one request per second or slower. Sold or withdrawn listings are kept as historical asking prices.
 * The same property posted on several sites (same place, price and area) is counted once.
 * Land is often quoted per aana but stored as a total on free-text sites; such prices are detected against the structured sites' prices for the same area and read as per aana, or dropped if still implausible.
 * Only property attributes are kept: type, price, address, land area, road, storeys, listing date and source URL. Phone numbers and seller names are never stored.
@@ -60,7 +60,7 @@ The regression is kept because it is as accurate as gradient boosting here, ever
 | `data/raw/` | What each crawler has seen (one record per listing URL); also the crawlers' memory between runs |
 | `data/geocode.py`, `data/geo_places.json` | Coordinates for districts, towns and localities (OpenStreetMap Nominatim, cached) |
 | `data/update.py` | One full refresh: crawl, clean, geocode, retrain, export |
-| `.github/workflows/refresh-data.yml` | Runs `update.py` every 3 hours and republishes the site |
+| `.github/workflows/refresh-data.yml` | Runs `update.py` when started by hand and republishes the site |
 | `docs/listing-sites.md` | Survey of Nepal's property listing sites and which ones are read |
 | `data/clean_property.py`, `data/nepal_units.py` | Parsing of Nepali prices, land units and years; merging of the sources |
 | `data/places.py` | Gazetteer of districts, towns and Valley localities used to place each listing |
@@ -69,14 +69,14 @@ The regression is kept because it is as accurate as gradient boosting here, ever
 | `data/property_listings.csv` | The cleaned dataset |
 | `legacy-boston/` | The original Boston Housing project (Flask, Docker) |
 
-## Keeping the data fresh
+## Refreshing the data
 
-The **Refresh listings** workflow runs every 3 hours (Hamrobazaar once a day). It reads
-each portal's sitemap, fetches only listings that are new or changed since the last run,
-rebuilds the dataset, retrains the model, commits to `main` and republishes the site, so
-new listings reach the app within about 3 hours. See [docs/listing-sites.md](docs/listing-sites.md)
-for every site surveyed and why some are not read. Run it by hand from the Actions tab
-(*Run workflow*), or locally:
+Refreshes are manual; nothing runs on a schedule. Open **Actions > Refresh listings > Run
+workflow** (also linked from the site's footer). The run reads each portal, fetches only
+listings that are new or changed since the last run, rebuilds the dataset, retrains the
+model, commits to `main` and republishes the site, which takes one to two hours. See
+[docs/listing-sites.md](docs/listing-sites.md) for every site surveyed and why some are not
+read. To run it locally:
 
 ```bash
 cd data
